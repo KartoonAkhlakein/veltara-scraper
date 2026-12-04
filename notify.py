@@ -23,11 +23,15 @@ def send(chat, text):
         print("Telegram:", "OK" if json.load(r).get("ok") else "gagal")
 
 
-def summary_text():
+def load_summary():
     try:
-        s = json.load(open(os.path.join(ROOT, "summary.json"), encoding="utf-8"))
+        return json.load(open(os.path.join(ROOT, "summary.json"), encoding="utf-8"))
     except Exception:
-        return ""
+        return {}
+
+
+def summary_text():
+    s = load_summary()
     n = int(s.get("new") or 0)
     if not n:
         return ""
@@ -51,10 +55,13 @@ def main(who):
     if out:
         with open(out, "a", encoding="utf-8") as f:
             f.write("agents_text<<EOF_VELTARA\n" + text + "\nEOF_VELTARA\n")
-    if not text:
+    s = load_summary()
+    warn = ("\n\nAmaran: Mudah.my menyekat larian ini (" + str(s.get("block_pages")) +
+            " kali), jadi ia berhenti awal. Larian seterusnya akan cuba lagi.") if s.get("blocked") else ""
+    if not text and not warn:
         print("Tiada listing baru - tiada notifikasi.")
         return 0
-    send(os.environ.get("TELEGRAM_ADMIN_CHAT", ""), "[ADMIN - 1 jam sebelum ejen]\n" + text)
+    send(os.environ.get("TELEGRAM_ADMIN_CHAT", ""), "[ADMIN - 1 jam sebelum ejen]\n" + (text or "Veltara: tiada listing baru.") + warn)
     return 0
 
 

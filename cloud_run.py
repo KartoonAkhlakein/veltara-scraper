@@ -29,6 +29,34 @@ sys.path.insert(0, os.path.join(ROOT, "jutawanpro"))
 from backend import auth, cloud, database as db, scraper_launch as sl  # noqa: E402
 
 
+class MudahBlocked(BaseException):
+    """Raised to stop the run when Mudah.my keeps showing its block page."""
+
+
+BLOCK_LIMIT = 3     # block pages in one run before we stop (do not keep hammering)
+
+
+def be_gentle(scraper):
+    """Server runs are slower and more careful than the PC: nobody is there to solve
+    a CAPTCHA, so pace requests further apart and stop early if Mudah blocks us."""
+    scraper.DELAY = (6.0, 12.0)            # PC: 4-9 s between listings
+    scraper.REST_EVERY = 20                 # PC: long rest every 25 listings
+    scraper.REST_SECONDS = (45.0, 100.0)    # PC: 30-75 s
+    hits = {"n": 0}
+    orig = scraper._captcha_backoff
+
+    def guarded(page, where=""):
+        hit = orig(page, where)
+        if hit:
+            hits["n"] += 1
+            if hits["n"] >= BLOCK_LIMIT:
+                scraper.log(f"!! Mudah.my menyekat {hits['n']} kali - larian dihentikan awal (cuba lagi larian seterusnya).")
+                raise MudahBlocked()
+        return hit
+    scraper._captcha_backoff = guarded
+    return hits
+
+
 def env(name, default=""):
     return (os.environ.get(name) or default).strip()
 
@@ -71,6 +99,7 @@ def main():
         plan.append(dict(base, region=reg, areas=areas))
         print(f"{reg}: " + (", ".join(s["name"] for s in areas) if areas else "SELURUH negeri"))
     sl.auto_plan = lambda: [dict(p) for p in plan]
+    hits = be_gentle(scraper)
 
     # Pull first: agent numbers, blacklist and existing units, so the scraper skips
     # agents and duplicate owners exactly like it does on the PC.
@@ -79,7 +108,14 @@ def main():
     with db.connect() as c:
         before = {r[0] for r in c.execute("SELECT external_id FROM listings WHERE external_id IS NOT NULL")}
 
-    sl.run_scraper_with_db(auto=True)
+    blocked = False
+    try:
+        sl.run_scraper_with_db(auto=True)
+    except MudahBlocked:
+        blocked = True
+        # Still send what was saved before the block to Supabase.
+        r = cloud.sync_all_user()
+        print("Sync selepas disekat:", "OK" if r.get("ok") else r.get("error"))
 
     # Summary for the Telegram notice (counts only - no owner details).
     with db.connect() as c:
@@ -90,7 +126,8 @@ def main():
         k = "KL" if "kuala lumpur" in n.lower() or n.upper() == "KL" else (n.title() or "Lain-lain")
         by[k] = by.get(k, 0) + 1
     with open(os.path.join(ROOT, "summary.json"), "w", encoding="utf-8") as f:
-        json.dump({"new": len(new), "by_region": by, "regions": regions}, f)
+        json.dump({"new": len(new), "by_region": by, "regions": regions,
+                   "blocked": blocked, "block_pages": hits["n"]}, f)
     print(f"Listing baru dalam larian ini: {len(new)} {by}")
     return 0
 

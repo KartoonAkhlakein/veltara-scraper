@@ -47,6 +47,18 @@ jobs:
         run: |
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
+      # Keep the browser profile (Mudah cookies) between runs: a returning visitor
+      # is challenged far less often than a brand-new browser every time.
+      - name: Restore browser profile
+        uses: actions/cache@v4
+        with:
+          path: mudah_profile
+          key: mudah-profile-${{ github.run_id }}
+          restore-keys: mudah-profile-
+      # Scheduled runs start at a random minute, not exactly on the hour.
+      - name: Random start delay
+        if: github.event_name == 'schedule'
+        run: sleep $((RANDOM % 1200))
       - name: Scrape Mudah.my -> Google Sheet + Supabase
         # This repo is PUBLIC: the scraper's own output (with owner phone numbers)
         # goes to a file, never to the job log. The next step shows it masked.
