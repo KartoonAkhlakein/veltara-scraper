@@ -1,4 +1,7 @@
 .data/
+run_output.txt
+summary.json
+scraper_log_masked.txt
 mudah_profile/
 scraper_log.txt
 __pycache__/

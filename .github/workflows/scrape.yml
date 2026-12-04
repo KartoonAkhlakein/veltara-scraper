@@ -15,6 +15,8 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    outputs:
+      agents_text: ${{ steps.notify.outputs.agents_text }}
     timeout-minutes: 120
     env:
       TZ: Asia/Kuala_Lumpur
@@ -33,6 +35,8 @@ jobs:
       VELTARA_PASSWORD: ${{ secrets.VELTARA_PASSWORD }}
       SHEET_WEBHOOK_URL: ${{ secrets.SHEET_WEBHOOK_URL }}
       SHEET_SECRET: ${{ secrets.SHEET_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_ADMIN_CHAT: ${{ secrets.TELEGRAM_ADMIN_CHAT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,13 +48,44 @@ jobs:
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
       - name: Scrape Mudah.my -> Google Sheet + Supabase
+        # This repo is PUBLIC: the scraper's own output (with owner phone numbers)
+        # goes to a file, never to the job log. The next step shows it masked.
         # The scraper opens a real (headful) Chromium; xvfb gives it a virtual screen.
-        run: xvfb-run -a python cloud_run.py
-      - name: Save log
+        run: xvfb-run -a python cloud_run.py > run_output.txt 2>&1
+      - name: Log (phone numbers hidden)
+        if: always()
+        run: |
+          python mask_log.py run_output.txt
+          python mask_log.py scraper_log.txt scraper_log_masked.txt > /dev/null
+      - name: Notify admin (Telegram)
+        id: notify
+        if: success()
+        run: python notify.py admin
+      - name: Notify admin - failed
+        if: failure()
+        run: python notify.py failed
+      - name: Save masked log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: scraper-log-${{ github.run_number }}
-          path: scraper_log.txt
+          path: scraper_log_masked.txt
           retention-days: 14
           if-no-files-found: ignore
+
+  # Agents hear about the new listings one hour after the admin.
+  notify-agents:
+    needs: scrape
+    if: needs.scrape.outputs.agents_text != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait 60 minutes
+        run: sleep 3600
+      - name: Notify agents (Telegram)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_AGENTS_CHAT: ${{ secrets.TELEGRAM_AGENTS_CHAT }}
+          AGENTS_TEXT: ${{ needs.scrape.outputs.agents_text }}
+        run: python notify.py agents

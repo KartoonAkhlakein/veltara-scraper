@@ -12,3 +12,7 @@ desktop app's auto scraper.
   (`SCRAPER_REGIONS` e.g. `KL,SELANGOR`; `SCRAPER_DEAL`, `SCRAPER_TYPE`, `SCRAPER_AGE`, `SCRAPER_MIN_PRICE`).
 - Secrets: `VELTARA_USER`, `VELTARA_PASSWORD` (agent account the bot signs in with),
   `SHEET_WEBHOOK_URL`, `SHEET_SECRET`.
+- Telegram (optional): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT` (told at once),
+  `TELEGRAM_AGENTS_CHAT` (told 60 minutes later). The admin is also told if a run fails.
+- This repo is public: owner phone numbers never reach the job log; the log is shown
+  and saved with phone numbers masked (`mask_log.py`).

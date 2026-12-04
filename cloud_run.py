@@ -75,13 +75,23 @@ def main():
     # Pull first: agent numbers, blacklist and existing units, so the scraper skips
     # agents and duplicate owners exactly like it does on the PC.
     pre = cloud.sync_all_user()
-    print("Sync awal:", "OK" if pre.get("ok") else pre)
+    print("Sync awal:", "OK" if pre.get("ok") else pre.get("error"))
+    with db.connect() as c:
+        before = {r[0] for r in c.execute("SELECT external_id FROM listings WHERE external_id IS NOT NULL")}
 
     sl.run_scraper_with_db(auto=True)
 
+    # Summary for the Telegram notice (counts only - no owner details).
     with db.connect() as c:
-        n = c.execute("SELECT COUNT(*) FROM listings WHERE scraped_at >= datetime('now','-1 day')").fetchone()[0]
-    print(f"Listing di-scrape dalam larian ini: {n}")
+        rows = [tuple(r) for r in c.execute("SELECT external_id, negeri FROM listings WHERE external_id IS NOT NULL")]
+    new = [(e, n or "") for e, n in rows if e not in before]
+    by = {}
+    for _e, n in new:
+        k = "KL" if "kuala lumpur" in n.lower() or n.upper() == "KL" else (n.title() or "Lain-lain")
+        by[k] = by.get(k, 0) + 1
+    with open(os.path.join(ROOT, "summary.json"), "w", encoding="utf-8") as f:
+        json.dump({"new": len(new), "by_region": by, "regions": regions}, f)
+    print(f"Listing baru dalam larian ini: {len(new)} {by}")
     return 0
 
 
