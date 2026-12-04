@@ -58,6 +58,8 @@ def main(who):
     s = load_summary()
     warn = ("\n\nAmaran: Mudah.my menyekat larian ini (" + str(s.get("block_pages")) +
             " kali), jadi ia berhenti awal. Larian seterusnya akan cuba lagi.") if s.get("blocked") else ""
+    if s.get("time_up"):
+        warn += "\n\nNota: had masa larian dicapai, jadi sebahagian kawasan tidak sempat diimbas kali ini."
     if not text and not warn:
         print("Tiada listing baru - tiada notifikasi.")
         return 0

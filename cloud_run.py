@@ -20,6 +20,7 @@ and the repo's Actions secrets):
 import json
 import os
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # Fresh data folder inside the checkout (the runner is wiped after every job).
@@ -31,6 +32,11 @@ from backend import auth, cloud, database as db, scraper_launch as sl  # noqa: E
 
 class MudahBlocked(BaseException):
     """Raised to stop the run when Mudah.my keeps showing its block page."""
+
+
+class TimeUp(BaseException):
+    """Raised when the run's time budget is spent, so it can still sync to Supabase
+    before GitHub's job timeout kills it (a killed job never syncs)."""
 
 
 BLOCK_LIMIT = 3     # block pages in one run before we stop (do not keep hammering)
@@ -54,6 +60,19 @@ def be_gentle(scraper):
                 raise MudahBlocked()
         return hit
     scraper._captcha_backoff = guarded
+
+    # Time budget: stop at the next log line once it is spent.
+    budget = float(env("SCRAPER_BUDGET_MIN", "150") or 150) * 60
+    deadline = time.time() + budget
+    orig_log = scraper.log
+
+    def timed_log(msg):
+        orig_log(msg)
+        if time.time() > deadline and not hits.get("timeup"):
+            hits["timeup"] = True
+            orig_log(f"!! Had masa {budget / 60:.0f} minit dicapai - berhenti dan sync ke Supabase.")
+            raise TimeUp()
+    scraper.log = timed_log
     return hits
 
 
@@ -111,11 +130,11 @@ def main():
     blocked = False
     try:
         sl.run_scraper_with_db(auto=True)
-    except MudahBlocked:
-        blocked = True
+    except (MudahBlocked, TimeUp) as e:
+        blocked = isinstance(e, MudahBlocked)
         # Still send what was saved before the block to Supabase.
         r = cloud.sync_all_user()
-        print("Sync selepas disekat:", "OK" if r.get("ok") else r.get("error"))
+        print("Sync selepas berhenti awal:", "OK" if r.get("ok") else r.get("error"))
 
     # Summary for the Telegram notice (counts only - no owner details).
     with db.connect() as c:
@@ -127,7 +146,8 @@ def main():
         by[k] = by.get(k, 0) + 1
     with open(os.path.join(ROOT, "summary.json"), "w", encoding="utf-8") as f:
         json.dump({"new": len(new), "by_region": by, "regions": regions,
-                   "blocked": blocked, "block_pages": hits["n"]}, f)
+                   "blocked": blocked, "block_pages": hits["n"],
+                   "time_up": bool(hits.get("timeup"))}, f)
     print(f"Listing baru dalam larian ini: {len(new)} {by}")
     return 0
 

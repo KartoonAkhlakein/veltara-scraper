@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       agents_text: ${{ steps.notify.outputs.agents_text }}
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       TZ: Asia/Kuala_Lumpur
       PYTHONUNBUFFERED: "1"
@@ -28,6 +28,8 @@ jobs:
       SCRAPER_TYPE: ${{ vars.SCRAPER_TYPE || 'ALL' }}
       SCRAPER_AGE: ${{ vars.SCRAPER_AGE || '1' }}
       SCRAPER_MIN_PRICE: ${{ vars.SCRAPER_MIN_PRICE || '1000' }}
+      # Stop scraping after this many minutes and still sync (job limit is 200).
+      SCRAPER_BUDGET_MIN: ${{ vars.SCRAPER_BUDGET_MIN || '150' }}
       SCRAPER_AREAS_KL: ${{ vars.SCRAPER_AREAS_KL }}
       SCRAPER_AREAS_SELANGOR: ${{ vars.SCRAPER_AREAS_SELANGOR }}
       SCRAPER_AREAS_PUTRAJAYA: ${{ vars.SCRAPER_AREAS_PUTRAJAYA }}
