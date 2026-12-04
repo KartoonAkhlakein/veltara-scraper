@@ -1,0 +1,56 @@
+# Veltara scraper: every 12 hours on GitHub's servers (no PC needed).
+# 00:00 and 12:00 UTC = 8 pagi and 8 malam waktu Malaysia. GitHub may start a
+# scheduled run a few minutes late. "Run workflow" on the Actions tab runs it now.
+name: Veltara scraper
+
+on:
+  schedule:
+    - cron: "0 0,12 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: veltara-scraper
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TZ: Asia/Kuala_Lumpur
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      # Change these on GitHub: Settings > Secrets and variables > Actions > Variables.
+      SCRAPER_REGIONS: ${{ vars.SCRAPER_REGIONS || 'KL' }}
+      SCRAPER_DEAL: ${{ vars.SCRAPER_DEAL || 'both' }}
+      SCRAPER_TYPE: ${{ vars.SCRAPER_TYPE || 'ALL' }}
+      SCRAPER_AGE: ${{ vars.SCRAPER_AGE || '1' }}
+      SCRAPER_MIN_PRICE: ${{ vars.SCRAPER_MIN_PRICE || '1000' }}
+      SCRAPER_AREAS_KL: ${{ vars.SCRAPER_AREAS_KL }}
+      SCRAPER_AREAS_SELANGOR: ${{ vars.SCRAPER_AREAS_SELANGOR }}
+      SCRAPER_AREAS_PUTRAJAYA: ${{ vars.SCRAPER_AREAS_PUTRAJAYA }}
+      VELTARA_USER: ${{ secrets.VELTARA_USER }}
+      VELTARA_PASSWORD: ${{ secrets.VELTARA_PASSWORD }}
+      SHEET_WEBHOOK_URL: ${{ secrets.SHEET_WEBHOOK_URL }}
+      SHEET_SECRET: ${{ secrets.SHEET_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Scrape Mudah.my -> Google Sheet + Supabase
+        # The scraper opens a real (headful) Chromium; xvfb gives it a virtual screen.
+        run: xvfb-run -a python cloud_run.py
+      - name: Save log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scraper-log-${{ github.run_number }}
+          path: scraper_log.txt
+          retention-days: 14
+          if-no-files-found: ignore

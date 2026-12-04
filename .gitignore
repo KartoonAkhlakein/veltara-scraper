@@ -1,0 +1,5 @@
+.data/
+mudah_profile/
+scraper_log.txt
+__pycache__/
+*.pyc
