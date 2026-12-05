@@ -149,6 +149,16 @@ def main():
                    "blocked": blocked, "block_pages": hits["n"],
                    "time_up": bool(hits.get("timeup"))}, f)
     print(f"Listing baru dalam larian ini: {len(new)} {by}")
+
+    # Nearby hotspots (LRT/MRT, mall, hospital...) for listings that have none yet.
+    # Measured against backend/hotspots.json; only the geocoder is online (1 request/s).
+    try:
+        from backend import cloud_user, nearby
+        ctx = cloud_user._ctx()
+        if ctx:
+            nearby.fill_missing(*ctx, limit=int(env("NEARBY_LIMIT", "300") or 300), budget_s=900)
+    except Exception as e:
+        print("Tempat berhampiran gagal:", e)
     return 0
 
 
