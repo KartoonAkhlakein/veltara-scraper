@@ -182,11 +182,14 @@ def for_listing(p):
     return "\n".join(lines)
 
 
-def fill_missing(url, anon, token, limit=150, budget_s=900, log=print):
-    """Fill properties.nearby for rows that have none yet (newest first)."""
+def fill_missing(url, anon, token, limit=150, budget_s=900, log=print, since=None):
+    """Fill properties.nearby for rows that have none yet (newest first).
+    since: ISO time; only listings entered from then on (e.g. today only)."""
     h = {"apikey": anon, "Authorization": "Bearer " + token, "Content-Type": "application/json"}
     q = urllib.parse.urlencode({"select": "id,title,address,kawasan,negeri", "nearby_at": "is.null",
                                 "order": "entered_at.desc.nullslast", "limit": str(limit)})
+    if since:
+        q += "&entered_at=gte." + urllib.parse.quote(since)
     try:
         req = urllib.request.Request(f"{url}/rest/v1/properties?{q}", headers=h)
         with urllib.request.urlopen(req, timeout=60) as r:

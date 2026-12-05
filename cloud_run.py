@@ -156,7 +156,10 @@ def main():
         from backend import cloud_user, nearby
         ctx = cloud_user._ctx()
         if ctx:
-            nearby.fill_missing(*ctx, limit=int(env("NEARBY_LIMIT", "300") or 300), budget_s=900)
+            # Only recent listings: older ones were left without a list on purpose.
+            import datetime
+            since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            nearby.fill_missing(*ctx, limit=int(env("NEARBY_LIMIT", "300") or 300), budget_s=900, since=since)
     except Exception as e:
         print("Tempat berhampiran gagal:", e)
     return 0

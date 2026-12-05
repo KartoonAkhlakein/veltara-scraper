@@ -1,0 +1,29 @@
+# Fill the nearby-hotspot list for listings, without scraping. Actions tab >
+# "Nearby hotspots" > Run workflow. The scraper itself fills new listings every run.
+name: Nearby hotspots
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Listings entered from this date (YYYY-MM-DD, Malaysia time). Empty = today."
+        required: false
+        default: ""
+
+jobs:
+  nearby:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      VELTARA_USER: ${{ secrets.VELTARA_USER }}
+      VELTARA_PASSWORD: ${{ secrets.VELTARA_PASSWORD }}
+      NEARBY_SINCE: ${{ inputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fill nearby hotspots
+        run: python nearby_run.py
