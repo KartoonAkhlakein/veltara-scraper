@@ -37,6 +37,16 @@ def main():
     if not ctx:
         print("!! Tiada sesi.")
         return 1
+    # Counts and dates only (public log): what this account can see.
+    import json, urllib.request
+    url, anon, tok = ctx
+    req = urllib.request.Request(url + "/rest/v1/properties?select=entered_at,nearby_at,pipeline_status&order=entered_at.desc&limit=5",
+                                 headers={"apikey": anon, "Authorization": "Bearer " + tok})
+    try:
+        rows = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+        print("Listing terbaru yang akaun ini nampak:", [(r.get("entered_at"), r.get("pipeline_status"), bool(r.get("nearby_at"))) for r in rows])
+    except Exception as e:
+        print("Semakan gagal:", str(e)[:200])
     nearby.fill_missing(*ctx, limit=int(os.environ.get("NEARBY_LIMIT") or 500), budget_s=1500,
                         since=since.strftime("%Y-%m-%dT%H:%M:%SZ"))
     return 0
