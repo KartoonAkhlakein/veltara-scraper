@@ -76,6 +76,22 @@ def be_gentle(scraper):
     return hits
 
 
+def accept_terms():
+    """The bot account must have accepted the current Terms of Use, or Supabase's
+    terms_gate rejects every listing it syncs (HTTP 403). Accept the current version
+    for the bot each run, so a new Terms version never silently stops the scraper."""
+    from backend import terms
+    st = terms.refresh()
+    if st.get("accepted"):
+        return True
+    if st.get("version"):
+        r = terms.accept(st["version"])
+        print("Terma versi", st["version"], "diterima untuk akaun bot:", "OK" if r.get("ok") else r.get("error"))
+        return bool(r.get("ok"))
+    print("!! Tidak dapat semak Terma:", st.get("error"))
+    return False
+
+
 def env(name, default=""):
     return (os.environ.get(name) or default).strip()
 
@@ -93,6 +109,7 @@ def main():
         print("!! Log masuk gagal:", r.get("error"))
         return 1
     print("Log masuk sebagai", (r.get("user") or {}).get("username"))
+    accept_terms()
 
     regions = [x.strip().upper() for x in env("SCRAPER_REGIONS", "KL").split(",") if x.strip()]
     regions = [x for x in regions if x in sl.REGIONS] or ["KL"]
@@ -132,9 +149,11 @@ def main():
         sl.run_scraper_with_db(auto=True)
     except (MudahBlocked, TimeUp) as e:
         blocked = isinstance(e, MudahBlocked)
-        # Still send what was saved before the block to Supabase.
-        r = cloud.sync_all_user()
-        print("Sync selepas berhenti awal:", "OK" if r.get("ok") else r.get("error"))
+    # Always a final sync, and remember whether it worked: a failed sync means the
+    # new listings never reached Veltara, so agents must not be told about them.
+    r = cloud.sync_all_user()
+    sync_error = "" if r.get("ok") else str(r.get("error") or "sync gagal")[:300]
+    print("Sync akhir:", "OK" if not sync_error else sync_error)
 
     # Summary for the Telegram notice (counts only - no owner details).
     with db.connect() as c:
@@ -147,7 +166,7 @@ def main():
     with open(os.path.join(ROOT, "summary.json"), "w", encoding="utf-8") as f:
         json.dump({"new": len(new), "by_region": by, "regions": regions,
                    "blocked": blocked, "block_pages": hits["n"],
-                   "time_up": bool(hits.get("timeup"))}, f)
+                   "time_up": bool(hits.get("timeup")), "sync_error": sync_error}, f)
     print(f"Listing baru dalam larian ini: {len(new)} {by}")
 
     # Nearby hotspots (LRT/MRT, mall, hospital...) for listings that have none yet.

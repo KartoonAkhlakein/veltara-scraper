@@ -30,6 +30,9 @@ def main():
     if not r.get("ok"):
         print("!! Log masuk gagal:", r.get("error"))
         return 1
+    sys.path.insert(0, ROOT)
+    from cloud_run import accept_terms
+    accept_terms()
     day = (os.environ.get("NEARBY_SINCE") or "").strip() or datetime.datetime.now(MYT).strftime("%Y-%m-%d")
     since = datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=MYT).astimezone(datetime.timezone.utc)
     print("Isi tempat berhampiran untuk listing sejak", day, "(waktu Malaysia)")

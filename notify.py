@@ -51,6 +51,12 @@ def main(who):
             send(os.environ.get("TELEGRAM_AGENTS_CHAT", ""), text)
         return 0
     text = summary_text()
+    s = load_summary()
+    if s.get("sync_error"):
+        # The listings never reached Veltara: tell the admin, not the agents.
+        send(os.environ.get("TELEGRAM_ADMIN_CHAT", ""), "Veltara: AMARAN - " + str(s.get("new") or 0) +
+             " listing baru TIDAK sampai ke Veltara (sync ke Supabase gagal).\n" + str(s["sync_error"])[:300])
+        text = ""
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as f:
